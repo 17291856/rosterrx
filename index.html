@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RosterRx — fair nurse scheduling with simulated annealing</title>
+<style>
+  :root{
+    --bg:#0e1621; --panel:#152232; --panel2:#1b2b3f; --line:#27405c; --text:#e6eef7; --mute:#8fa5bd;
+    --accent:#2dd4bf; --warn:#fb7185; --ok:#4ade80;
+    --D:#f6c453; --E:#c084fc; --N:#5b7cfa; --O:#24364c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+  header{padding:18px 28px 6px;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:24px;letter-spacing:.2px}
+  header h1 span{color:var(--accent)}
+  header p{margin:0;color:var(--mute)}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:12px 28px 28px}
+  @media(max-width:1100px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute);font-weight:600}
+  .grid-wrap{overflow:auto}
+  table.roster{border-collapse:separate;border-spacing:3px;margin:0 auto}
+  table.roster th{font-weight:500;color:var(--mute);font-size:11px;padding:2px 0;min-width:30px}
+  table.roster th.name{text-align:right;padding-right:8px;white-space:nowrap;color:var(--text);font-size:12px}
+  table.roster th.wknd{color:var(--accent)}
+  table.roster td{width:30px;height:30px;text-align:center;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;position:relative;color:#101a26;transition:outline .1s}
+  td.s0{background:var(--O);color:#53708f}
+  td.s1{background:var(--D)} td.s2{background:var(--E)} td.s3{background:var(--N);color:#fff}
+  td.bad{outline:2px solid var(--warn);outline-offset:1px}
+  td.req::after{content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0008}
+  td.un{background:repeating-linear-gradient(45deg,#3b1d27,#3b1d27 4px,#54222f 4px,#54222f 8px);color:#fda4af}
+  td.chg{box-shadow:0 0 0 2px #fff inset}
+  tr.cov td{background:transparent;cursor:default;height:22px;font-size:11px;color:var(--mute);font-weight:600}
+  tr.cov td.short{color:var(--warn)}
+  tr.cov th{font-size:10px;color:var(--mute)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin:10px 4px 0;color:var(--mute);font-size:12px;justify-content:center}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+  .legend .dot{border-radius:50%;width:8px;height:8px;background:#fff;vertical-align:0}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  label{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:12px}
+  input,select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font:inherit}
+  input[type=range]{padding:0}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#05231f;border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .m{background:var(--panel2);border-radius:9px;padding:8px 10px}
+  .m b{display:block;font-size:19px}
+  .m span{color:var(--mute);font-size:11px}
+  .good{color:var(--ok)} .badc{color:var(--warn)}
+  canvas{width:100%;height:130px;display:block;background:var(--panel2);border-radius:9px}
+  table.cmp{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.cmp th,table.cmp td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line)}
+  table.cmp th:first-child,table.cmp td:first-child{text-align:left;color:var(--mute)}
+  .side{display:flex;flex-direction:column;gap:14px}
+  .note{color:var(--mute);font-size:12px;margin:8px 0 0}
+  #status{min-height:20px;color:var(--accent);font-size:13px;margin:0 0 8px;font-weight:600}
+  @media(min-width:1600px){
+    main{grid-template-columns:minmax(0,1fr) 360px 360px}
+    table.roster{border-spacing:4px}
+    table.roster th{font-size:13px;min-width:44px}
+    table.roster th.name{font-size:15px}
+    table.roster td{width:44px;height:44px;font-size:16px;border-radius:8px}
+    tr.cov td{height:46px;font-size:12px}
+    td.req::after{width:8px;height:8px;right:4px;top:4px}
+    .legend{font-size:13px}
+    #status{font-size:15px}
+  }
+  #caption{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 22px;border-radius:12px;font-size:20px;max-width:80vw;text-align:center;display:none;z-index:9;border:1px solid #fff3}
+</style>
+</head>
+<body>
+<header>
+  <h1>Roster<span>Rx</span></h1>
+  <p>Fair, rule-compliant nurse rosters in seconds — and instant repair when someone calls in sick.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Roster</h2>
+    <div id="status">Ready.</div>
+    <div class="grid-wrap"><table class="roster" id="roster"></table></div>
+    <div class="legend">
+      <span><i style="background:var(--D)"></i>Day</span>
+      <span><i style="background:var(--E)"></i>Evening</span>
+      <span><i style="background:var(--N)"></i>Night</span>
+      <span><i style="background:var(--O)"></i>Off</span>
+      <span><i class="dot"></i>day-off request</span>
+      <span><i style="background:#54222f"></i>called in sick</span>
+      <span><i style="outline:2px solid var(--warn)"></i>rule broken</span>
+    </div>
+    <p class="note" style="text-align:center">Tip: click any worked shift to mark that nurse as called in sick — the roster repairs itself with as few changes as possible (changed cells get a white inner frame).</p>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>Ward setup</h2>
+      <div class="controls">
+        <label>Nurses <input type="number" id="nN" min="6" max="24" value="12"></label>
+        <label>Days <select id="nT"><option>7</option><option selected>14</option><option>21</option><option>28</option></select></label>
+        <label>Day staff <input type="number" id="nD" min="0" max="8" value="3"></label>
+        <label>Evening staff <input type="number" id="nE" min="0" max="8" value="3"></label>
+        <label>Night staff <input type="number" id="nNight" min="0" max="8" value="2"></label>
+        <label>Seed <input type="number" id="seed" value="7"></label>
+        <label style="grid-column:1/3">Day-off requests: <span id="rrv">12%</span><input type="range" id="rr" min="0" max="30" value="12"></label>
+        <label style="grid-column:1/3">Search effort <select id="iters"><option value="150000">Quick (150k moves)</option><option value="400000" selected>Standard (400k moves)</option><option value="1000000">Thorough (1M moves)</option></select></label>
+      </div>
+      <div class="btns">
+        <button class="primary" id="bRun">Optimize</button>
+        <button id="bStop" disabled>Stop</button>
+        <button id="bNew">New case</button>
+        <button id="bCsv">Export CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Quality</h2>
+      <div class="metrics" id="metrics"></div>
+    </div>
+
+  </aside>
+  <aside class="side">
+    <div class="card">
+      <h2>Annealing energy</h2>
+      <canvas id="chart" width="600" height="260"></canvas>
+      <p class="note">Energy = rule violations (×100) + unfairness + ignored requests. Simulated annealing accepts worse moves early so it can escape dead ends, then cools into a good roster.</p>
+    </div>
+
+    <div class="card">
+      <h2>vs. naive first-come fill</h2>
+      <table class="cmp" id="cmp"></table>
+    </div>
+  </aside>
+</main>
+<div id="caption"></div>
+
+<script>
+/* ===================== Core model ===================== */
+const NAMES=["Amara","Ben","Chloe","Dev","Elena","Farid","Grace","Hiro","Isla","Jamal","Keiko","Liam","Maya","Noor","Omar","Priya","Quinn","Rosa","Sam","Tara","Uma","Victor","Wen","Zoe"];
+const SYM=["·","D","E","N"];
+const MAX_RUN=5;                       // max consecutive working days
+const W_HARD=100, W_UNAV=1000;         // violation weights
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function makeProblem(N,T,need,reqRate,seed){
+  const r=mulberry32(seed*7919+13);
+  const req=new Uint8Array(N*T), un=new Uint8Array(N*T), weekend=new Uint8Array(T);
+  for(let t=0;t<T;t++) weekend[t]=(t%7===5||t%7===6)?1:0;
+  for(let i=0;i<N;i++) for(let t=0;t<T;t++) if(r()<reqRate) req[i*T+t]=1;
+  return {N,T,need,req,un,weekend,prev:null,seed};
+}
+
+/* Evaluate a roster. Returns energy plus (optionally) per-cell violation flags and a metrics breakdown. */
+function evaluate(g,P,detail){
+  const {N,T,need,req,un,weekend,prev}=P;
+  let hard=0,soft=0,hardCount=0,gaps=0,reqHit=0,reqTot=0,changed=0;
+  const cov=new Int16Array(T*4);
+  const shifts=new Float64Array(N),nights=new Float64Array(N),wk=new Float64Array(N);
+  const bad=detail?new Uint8Array(N*T):null;
+  for(let i=0;i<N;i++){
+    let run=0,last=0;
+    for(let t=0;t<T;t++){
+      const k=i*T+t,s=g[k];
+      if(s){
+        cov[t*4+s]++; shifts[i]++; if(s===3)nights[i]++; if(weekend[t])wk[i]++;
+        run++;
+        if(run>MAX_RUN){hard+=W_HARD;hardCount++;if(bad)bad[k]=1}
+      }else run=0;
+      if(un[k]&&s){hard+=W_UNAV;hardCount++;if(bad)bad[k]=1}
+      if(req[k]){reqTot++; if(s)soft+=15; else reqHit++}
+      if(t>0){
+        // forbidden rest patterns: Night→Day/Evening, Evening→Day (< 11h rest)
+        if((last===3&&(s===1||s===2))||(last===2&&s===1)){hard+=W_HARD;hardCount++;if(bad){bad[k]=1;bad[k-1]=1}}
+        if(last&&s&&last!==s)soft+=2;     // prefer stable shift type
+      }
+      last=s;
+      if(prev&&prev[k]!==s){soft+=5;changed++}   // repair: stay close to the published roster
+    }
+  }
+  for(let t=0;t<T;t++)for(let s=1;s<=3;s++){
+    const d=cov[t*4+s]-need[s];
+    if(d<0){hard+=-d*W_HARD;hardCount+=-d;gaps+=-d}
+    else soft+=d*4;                        // over-staffing costs money
+  }
+  const stat=(a)=>{let m=0;for(let i=0;i<N;i++)m+=a[i];m/=N;let v=0,mn=1e9,mx=-1e9;for(let i=0;i<N;i++){v+=(a[i]-m)*(a[i]-m);mn=Math.min(mn,a[i]);mx=Math.max(mx,a[i])}return{m,v,mn,mx,sd:Math.sqrt(v/N)}};
+  const sS=stat(shifts),sN=stat(nights),sW=stat(wk);
+  soft+=sS.v*10+sN.v*6+sW.v*6;
+  const out={energy:hard+soft,hard,soft};
+  if(detail){Object.assign(out,{hardCount,gaps,reqHit,reqTot,changed,bad,cov,shifts:sS,nights:sN,wknd:sW})}
+  return out;
+}
+function energyOnly(g,P){return evaluate(g,P,false).energy}
+
+/* Naive baseline: fill every slot with whoever is free that day, ignoring rest rules, requests and fairness
+   (what a quick manual or first-come spreadsheet roster tends to look like). */
+function naiveRoster(P){
+  const {N,T,need,seed}=P;const r=mulberry32(seed*101+5);const g=new Uint8Array(N*T);
+  for(let t=0;t<T;t++)for(let s=1;s<=3;s++)for(let c=0;c<need[s];c++){
+    let i,guard=0;do{i=(r()*N)|0;guard++}while(g[i*T+t]&&guard<200);
+    g[i*T+t]=s;
+  }
+  return g;
+}
+
+/* Simulated annealing as a resumable object so the UI can animate it. */
+function makeAnnealer(P,start,opts){
+  const r=mulberry32(opts.seed||1);
+  const {N,T}=P;
+  let cur=start.slice(),curE=energyOnly(cur,P);
+  let best=cur.slice(),bestE=curE;
+  const total=opts.total,T0=opts.t0,T1=opts.t1;
+  let it=0;const trace=[];
+  function step(n){
+    const end=Math.min(total,it+n);
+    for(;it<end;it++){
+      const temp=T0*Math.pow(T1/T0,it/total);
+      let a,b,ia,ib,va,vb,k1,k2;
+      if(r()<0.7){
+        // change one cell to another shift value
+        const i=(r()*N)|0,t=(r()*T)|0;k1=i*T+t;va=cur[k1];
+        let v=(r()*4)|0;if(v===va)v=(v+1+((r()*3)|0))%4;
+        cur[k1]=v;
+        const e=energyOnly(cur,P),d=e-curE;
+        if(d<=0||r()<Math.exp(-d/temp)){curE=e}else cur[k1]=va;
+      }else{
+        // swap two nurses' shifts on the same day
+        const t=(r()*T)|0;ia=(r()*N)|0;ib=(r()*N)|0;if(ia===ib)continue;
+        k1=ia*T+t;k2=ib*T+t;va=cur[k1];vb=cur[k2];if(va===vb)continue;
+        cur[k1]=vb;cur[k2]=va;
+        const e=energyOnly(cur,P),d=e-curE;
+        if(d<=0||r()<Math.exp(-d/temp)){curE=e}else{cur[k1]=va;cur[k2]=vb}
+      }
+      if(curE<bestE){bestE=curE;best=cur.slice()}
+      if(it%2000===0)trace.push([it,curE,bestE]);
+    }
+    return it>=total;
+  }
+  return {step,get best(){return best},get bestE(){return bestE},get cur(){return cur},get curE(){return curE},get it(){return it},total,trace};
+}
+
+/* ===================== UI ===================== */
+const $=id=>document.getElementById(id);
+const STEP=+(new URLSearchParams(location.search).get('step'))||6000;   // ?step=300 slows the animation (used for the demo video)
+let P=null,roster=null,ann=null,anim=0,baseline=null,prevPublished=null,lastRender=0;
+
+function readSetup(){
+  const N=+$('nN').value,T=+$('nT').value;
+  const need=[0,+$('nD').value,+$('nE').value,+$('nNight').value];
+  return{N:Math.max(6,Math.min(24,N)),T,need,rate:(+$('rr').value)/100,seed:+$('seed').value||1};
+}
+function newCase(){
+  const s=readSetup();
+  P=makeProblem(s.N,s.T,s.need,s.rate,s.seed);
+  baseline=naiveRoster(P);
+  roster=baseline.slice();
+  prevPublished=null;P.prev=null;
+  setStatus(`New case: ${s.N} nurses × ${s.T} days, staffing ${s.need[1]}/${s.need[2]}/${s.need[3]} (D/E/N). Press Optimize.`);
+  render();renderCmp(null);drawChart([]);
+}
+function setStatus(t){$('status').textContent=t}
+
+function render(){
+  const {N,T,weekend,req,un}=P;
+  const ev=evaluate(roster,P,true);
+  let h='<tr><th class="name"></th>';
+  for(let t=0;t<T;t++)h+=`<th class="${weekend[t]?'wknd':''}">${['M','T','W','T','F','S','S'][t%7]}<br>${t+1}</th>`;
+  h+='</tr>';
+  for(let i=0;i<N;i++){
+    h+=`<tr><th class="name">${NAMES[i]}</th>`;
+    for(let t=0;t<T;t++){
+      const k=i*T+t,s=roster[k];
+      let c='s'+s;
+      if(ev.bad[k])c+=' bad';
+      if(req[k])c+=' req';
+      if(un[k])c+=' un';
+      if(P.prev&&P.prev[k]!==s)c+=' chg';
+      h+=`<td class="${c}" data-k="${k}" title="${NAMES[i]}, day ${t+1}">${un[k]?'✕':SYM[s]}</td>`;
+    }
+    h+='</tr>';
+  }
+  h+='<tr class="cov"><th class="name">cover D/E/N</th>';
+  for(let t=0;t<T;t++){
+    const c=[ev.cov[t*4+1],ev.cov[t*4+2],ev.cov[t*4+3]];
+    const short=c[0]<P.need[1]||c[1]<P.need[2]||c[2]<P.need[3];
+    h+=`<td class="${short?'short':''}" style="line-height:1.1">${c[0]}<br>${c[1]}<br>${c[2]}</td>`;
+  }
+  h+='</tr>';
+  $('roster').innerHTML=h;
+  renderMetrics(ev);
+}
+function renderMetrics(ev){
+  const pct=ev.reqTot?Math.round(100*ev.reqHit/ev.reqTot):100;
+  const cls=(ok)=>ok?'good':'badc';
+  $('metrics').innerHTML=
+   `<div class="m"><b class="${cls(ev.hardCount===0)}">${ev.hardCount}</b><span>rule violations</span></div>`+
+   `<div class="m"><b class="${cls(ev.gaps===0)}">${ev.gaps}</b><span>uncovered slots</span></div>`+
+   `<div class="m"><b>${pct}%</b><span>day-off requests granted (${ev.reqHit}/${ev.reqTot})</span></div>`+
+   `<div class="m"><b>${ev.shifts.mn}–${ev.shifts.mx}</b><span>shifts per nurse</span></div>`+
+   `<div class="m"><b>${ev.nights.mn}–${ev.nights.mx}</b><span>nights per nurse</span></div>`+
+   `<div class="m"><b>${ev.wknd.mn}–${ev.wknd.mx}</b><span>weekend shifts per nurse</span></div>`+
+   (P.prev?`<div class="m" style="grid-column:1/3"><b>${ev.changed}</b><span>cells changed vs. published roster</span></div>`:'');
+}
+function renderCmp(opt){
+  const b=evaluate(baseline,P,true);
+  const o=opt?evaluate(opt,P,true):null;
+  const row=(n,f)=>`<tr><td>${n}</td><td>${f(b)}</td><td>${o?f(o):'—'}</td></tr>`;
+  $('cmp').innerHTML='<tr><th></th><th>Naive</th><th>RosterRx</th></tr>'+
+   row('Rule violations',e=>e.hardCount)+
+   row('Requests granted',e=>(e.reqTot?Math.round(100*e.reqHit/e.reqTot):100)+'%')+
+   row('Shift spread (σ)',e=>e.shifts.sd.toFixed(2))+
+   row('Night spread (σ)',e=>e.nights.sd.toFixed(2))+
+   row('Weekend spread (σ)',e=>e.wknd.sd.toFixed(2));
+}
+function drawChart(trace){
+  const c=$('chart'),x=c.getContext('2d'),W=c.width,H=c.height;
+  x.clearRect(0,0,W,H);
+  x.strokeStyle='#27405c';x.lineWidth=1;x.strokeRect(.5,.5,W-1,H-1);
+  if(trace.length<2)return;
+  const maxIt=trace[trace.length-1][0]||1;
+  const lg=v=>Math.log10(Math.max(1,v));
+  let hi=0,lo=1e9;for(const p of trace){hi=Math.max(hi,lg(p[1]));lo=Math.min(lo,lg(p[2]))}
+  hi=Math.max(hi,lo+.1);
+  const X=i=>6+(W-12)*(i/ (ann?ann.total:maxIt)),Y=v=>H-8-(H-16)*((lg(v)-lo)/(hi-lo));
+  const line=(idx,col)=>{x.beginPath();trace.forEach((p,j)=>{j?x.lineTo(X(p[0]),Y(p[idx])):x.moveTo(X(p[0]),Y(p[idx]))});x.strokeStyle=col;x.lineWidth=2;x.stroke()};
+  line(1,'#5b7cfa');line(2,'#2dd4bf');
+  x.fillStyle='#8fa5bd';x.font='20px sans-serif';x.fillText('log energy:  current (blue)  best (teal)',10,22);
+}
+
+let retry=0;
+function startRun(warm,t0){
+  if(ann)return;
+  const iters=+$('iters').value;
+  const start=warm?roster:naiveRoster(P);
+  ann=makeAnnealer(P,start,{total:warm?300000:iters,t0:warm?(t0||3):40,t1:.05,seed:(P.seed*31+Date.now()%1000)|0});
+  $('bRun').disabled=true;$('bStop').disabled=false;
+  setStatus(warm?'Repairing roster with minimal changes…':'Annealing…');
+  const tick=()=>{
+    if(!ann)return;
+    const done=ann.step(STEP);
+    roster=ann.best.slice();
+    const now=performance.now();
+    if(now-lastRender>70||done){render();drawChart(ann.trace);lastRender=now}
+    if(done)finishRun();else anim=requestAnimationFrame(tick);
+  };
+  anim=requestAnimationFrame(tick);
+}
+function finishRun(){
+  cancelAnimationFrame(anim);
+  const warm=!!P.prev;
+  roster=ann.best.slice();ann=null;
+  $('bRun').disabled=false;$('bStop').disabled=true;
+  render();renderCmp(roster);
+  const ev=evaluate(roster,P,true);
+  if(warm&&ev.hardCount>0&&retry<4){            // repair got stuck: reheat and try again
+    retry++;setStatus(`Reheating the search (attempt ${retry+1})…`);startRun(true,3*Math.pow(2.5,retry));return;
+  }
+  setStatus(ev.hardCount===0?(warm?`Repaired — all rules satisfied, only ${ev.changed} cells changed.`:'Done — every rule satisfied.'):`Finished with ${ev.hardCount} violation(s) — try more search effort or more nurses.`);
+  window.__done=true;
+}
+function stopRun(){if(ann){finishRun()}}
+
+$('bRun').onclick=()=>{retry=0;P.prev=null;prevPublished=null;P.un.fill(0);startRun(false)};
+$('bStop').onclick=stopRun;
+$('bNew').onclick=()=>{if(ann){cancelAnimationFrame(anim);ann=null;$('bRun').disabled=false;$('bStop').disabled=true}$('seed').value=((+$('seed').value||1)+1);newCase()};
+for(const id of ['nN','nT','nD','nE','nNight','seed'])$(id).onchange=()=>{if(ann){cancelAnimationFrame(anim);ann=null;$('bRun').disabled=false;$('bStop').disabled=true}newCase()};
+$('rr').oninput=()=>{$('rrv').textContent=$('rr').value+'%'};
+$('rr').onchange=()=>{if(ann){cancelAnimationFrame(anim);ann=null;$('bRun').disabled=false;$('bStop').disabled=true}newCase()};
+
+/* Call-out: mark a worked shift unavailable and repair with warm start. */
+$('roster').addEventListener('click',e=>{
+  const td=e.target.closest('td[data-k]');if(!td||ann)return;
+  const k=+td.dataset.k;
+  if(!P.un[k]&&roster[k]===0)return;           // only worked shifts can be called out
+  retry=0;P.prev=roster.slice();prevPublished=P.prev;
+  P.un[k]=P.un[k]?0:1;
+  startRun(true);
+});
+
+$('bCsv').onclick=()=>{
+  const {N,T}=P;let s='nurse,'+Array.from({length:T},(_,t)=>'day'+(t+1)).join(',')+'\n';
+  for(let i=0;i<N;i++){s+=NAMES[i];for(let t=0;t<T;t++)s+=','+['OFF','D','E','N'][roster[i*T+t]];s+='\n'}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download='roster.csv';a.click();
+};
+
+/* Demo helpers (used for the recorded walkthrough) */
+window.__caption=(t)=>{const c=$('caption');if(!t){c.style.display='none';return}c.textContent=t;c.style.display='block'};
+window.__api={newCase,startRun,evaluate:()=>evaluate(roster,P,true),get roster(){return roster},get P(){return P},get busy(){return !!ann}};
+
+newCase();
+</script>
+</body>
+</html>
